@@ -355,8 +355,8 @@ function initProjection() {
   const [, ySouthAt0] = tempProj.project(105, LAT_S);
   const contentH = ySouthAt0 - yNorthAt0;  // 地图内容像素高度
 
-  // 垂直居中：北边界 = HEADER_H + PAD_Y + 剩余空间/2
-  const ty = HEADER_H + PAD_Y - yNorthAt0 + Math.max(0, (availH - contentH) / 2);
+  // 顶部对齐：北边界紧贴 header 下方，留 PAD_Y 间距
+  const ty = HEADER_H + PAD_Y - yNorthAt0;
 
   proj = new MercatorProjection(105, 38, scale, tx, ty);
 
