@@ -323,8 +323,8 @@ let mapPixelBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
 function initProjection() {
   const w = window.innerWidth, h = window.innerHeight;
   const HEADER_H = 60;   // 顶部 header 高度
-  const PAD_X = 30;      // 左右留白
-  const PAD_Y = 15;      // 上下留白（header以下）
+  const PAD_X = 10;      // 左右留白（尽量小，让地图更大）
+  const PAD_Y = 5;       // 上下留白（尽量小）
 
   // 中国经纬度范围
   const LNG_W = 73.5, LNG_E = 135, LAT_N = 53.5, LAT_S = 18;
@@ -341,19 +341,17 @@ function initProjection() {
   const availW = w - PAD_X * 2;
   const availH = h - HEADER_H - PAD_Y * 2;
 
-  // 按高度计算 scale，让地图填满窗口高度
+  // 取较小值确保地图完整显示在窗口内
   const scaleByW = availW / dLng;
   const scaleByH = availH / dMerc;
-  const scale = Math.max(scaleByW, scaleByH);
+  const scale = Math.min(scaleByW, scaleByH);
 
-  // 先用 ty=0、tx=0 计算地图内容像素尺寸
+  // 先用 tx=0、ty=0 计算地图内容像素尺寸
   const tempProj0 = new MercatorProjection(105, 38, scale, 0, 0);
   const [xWestAt0]  = tempProj0.project(LNG_W, (LAT_N + LAT_S) / 2);
   const [xEastAt0]  = tempProj0.project(LNG_E, (LAT_N + LAT_S) / 2);
   const [, yNorthAt0] = tempProj0.project(105, LAT_N);
-  const [, ySouthAt0] = tempProj0.project(105, LAT_S);
   const contentW = xEastAt0 - xWestAt0;
-  const contentH = ySouthAt0 - yNorthAt0;
 
   // 水平居中，垂直顶部对齐（紧贴 header）
   const tx = (w - contentW) / 2 - xWestAt0;
