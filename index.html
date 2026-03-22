@@ -341,21 +341,22 @@ function initProjection() {
   const availW = w - PAD_X * 2;
   const availH = h - HEADER_H - PAD_Y * 2;
 
-  // 分别按宽、高计算 scale，取较小值确保完整显示
+  // 按高度计算 scale，让地图填满窗口高度
   const scaleByW = availW / dLng;
   const scaleByH = availH / dMerc;
-  const scale = Math.min(scaleByW, scaleByH);
+  const scale = Math.max(scaleByW, scaleByH);
 
-  // tx：让西边界 lng=73.5 落在 PAD_X 处
-  const tx = PAD_X + scale * (105 - LNG_W) * Math.PI / 180;
+  // 先用 ty=0、tx=0 计算地图内容像素尺寸
+  const tempProj0 = new MercatorProjection(105, 38, scale, 0, 0);
+  const [xWestAt0]  = tempProj0.project(LNG_W, (LAT_N + LAT_S) / 2);
+  const [xEastAt0]  = tempProj0.project(LNG_E, (LAT_N + LAT_S) / 2);
+  const [, yNorthAt0] = tempProj0.project(105, LAT_N);
+  const [, ySouthAt0] = tempProj0.project(105, LAT_S);
+  const contentW = xEastAt0 - xWestAt0;
+  const contentH = ySouthAt0 - yNorthAt0;
 
-  // 先用 ty=0 计算北边界 y 坐标
-  const tempProj = new MercatorProjection(105, 38, scale, tx, 0);
-  const [, yNorthAt0] = tempProj.project(105, LAT_N);
-  const [, ySouthAt0] = tempProj.project(105, LAT_S);
-  const contentH = ySouthAt0 - yNorthAt0;  // 地图内容像素高度
-
-  // 顶部对齐：北边界紧贴 header 下方，留 PAD_Y 间距
+  // 水平居中，垂直顶部对齐（紧贴 header）
+  const tx = (w - contentW) / 2 - xWestAt0;
   const ty = HEADER_H + PAD_Y - yNorthAt0;
 
   proj = new MercatorProjection(105, 38, scale, tx, ty);
