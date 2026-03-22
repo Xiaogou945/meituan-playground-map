@@ -317,30 +317,55 @@ class MercatorProjection {
 }
 
 let proj;
+// 地图内容的像素边界（zoomK=1时），供 clampPan 使用
+let mapPixelBounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+
 function initProjection() {
   const w = window.innerWidth, h = window.innerHeight;
-  // 精确计算：让中国地图（lng 73.5-135, lat 18-53.5）完整显示
-  // x方向：scale*(135-73.5)*PI/180 = w - 60  =>  scale = (w-60)/1.0733
-  // 乘以1.07修正墨卡托投影纬度拉伸，让地图垂直方向也充分填充
-  const scale = (w - 60) / 1.0733 * 1.07;
-  // tx：让 x_west(lng=73.5) = 30
-  const tx = 30 + scale * (105 - 73.5) * Math.PI / 180;
-  // ty：垂直居中（考虑顶部header约60px）
-  const centerLatRad = 38 * Math.PI / 180;
-  const mercN = Math.log(Math.tan(Math.PI/4 + 53.5*Math.PI/360)) - Math.log(Math.tan(Math.PI/4 + centerLatRad/2));
-  const mercS = Math.log(Math.tan(Math.PI/4 + 18*Math.PI/360)) - Math.log(Math.tan(Math.PI/4 + centerLatRad/2));
-  // 先用临时ty=0计算北边界的y偏移量
+  const HEADER_H = 60;   // 顶部 header 高度
+  const PAD_X = 30;      // 左右留白
+  const PAD_Y = 15;      // 上下留白（header以下）
+
+  // 中国经纬度范围
+  const LNG_W = 73.5, LNG_E = 135, LAT_N = 53.5, LAT_S = 18;
+
+  // 墨卡托投影下的经度跨度（弧度）
+  const dLng = (LNG_E - LNG_W) * Math.PI / 180;
+
+  // 墨卡托投影下的纬度跨度（无量纲）
+  const mercN = Math.log(Math.tan(Math.PI/4 + LAT_N * Math.PI/360));
+  const mercS = Math.log(Math.tan(Math.PI/4 + LAT_S * Math.PI/360));
+  const dMerc = mercN - mercS;  // 正值，北>南
+
+  // 可用区域
+  const availW = w - PAD_X * 2;
+  const availH = h - HEADER_H - PAD_Y * 2;
+
+  // 分别按宽、高计算 scale，取较小值确保完整显示
+  const scaleByW = availW / dLng;
+  const scaleByH = availH / dMerc;
+  const scale = Math.min(scaleByW, scaleByH);
+
+  // tx：让西边界 lng=73.5 落在 PAD_X 处
+  const tx = PAD_X + scale * (105 - LNG_W) * Math.PI / 180;
+
+  // 先用 ty=0 计算北边界 y 坐标
   const tempProj = new MercatorProjection(105, 38, scale, tx, 0);
-  // 中国最北点约 lat=53.5（黑龙江漠河）
-  const [, yNorthAt0] = tempProj.project(105, 53.5);
-  // 中国最南点约 lat=18（海南三沙）
-  const [, ySouthAt0] = tempProj.project(105, 18);
-  // 让北边界 = 55px（header高度），南边界 = h-15px
-  const contentH = ySouthAt0 - yNorthAt0;
-  const availH = h - 55 - 15;
-  // 如果内容比可用空间大，需要缩放（这里简化：直接居中）
-  const ty = 55 - yNorthAt0 + Math.max(0, (availH - contentH) / 2);
+  const [, yNorthAt0] = tempProj.project(105, LAT_N);
+  const [, ySouthAt0] = tempProj.project(105, LAT_S);
+  const contentH = ySouthAt0 - yNorthAt0;  // 地图内容像素高度
+
+  // 垂直居中：北边界 = HEADER_H + PAD_Y + 剩余空间/2
+  const ty = HEADER_H + PAD_Y - yNorthAt0 + Math.max(0, (availH - contentH) / 2);
+
   proj = new MercatorProjection(105, 38, scale, tx, ty);
+
+  // 记录地图内容像素边界（zoomK=1 时）
+  const [xWest]  = proj.project(LNG_W, (LAT_N + LAT_S) / 2);
+  const [xEast]  = proj.project(LNG_E, (LAT_N + LAT_S) / 2);
+  const [, yNorth] = proj.project(105, LAT_N);
+  const [, ySouth] = proj.project(105, LAT_S);
+  mapPixelBounds = { x0: xWest, y0: yNorth, x1: xEast, y1: ySouth };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1308,13 +1333,23 @@ function initZoomPan() {
 // 限制平移范围（防止地图完全移出屏幕）
 function clampPan() {
   const W = window.innerWidth, H = window.innerHeight;
-  const margin = 100;
-  const maxX = margin;
-  const minX = W - W * zoomK - margin;
-  const maxY = margin;
-  const minY = H - H * zoomK - margin;
-  zoomX = Math.min(maxX, Math.max(minX, zoomX));
-  zoomY = Math.min(maxY, Math.max(minY, zoomY));
+  const margin = 80;  // 允许地图边缘超出屏幕的最大像素数
+
+  // 地图内容在当前 zoomK 下的实际像素边界
+  // zoomX/zoomY 是 SVG transform 的平移量，内容坐标 * zoomK + zoomX/Y = 屏幕坐标
+  const contentLeft   = mapPixelBounds.x0 * zoomK + zoomX;
+  const contentRight  = mapPixelBounds.x1 * zoomK + zoomX;
+  const contentTop    = mapPixelBounds.y0 * zoomK + zoomY;
+  const contentBottom = mapPixelBounds.y1 * zoomK + zoomY;
+
+  // 右边界不能超出屏幕左侧 margin
+  if (contentRight < margin)        zoomX += margin - contentRight;
+  // 左边界不能超出屏幕右侧 margin
+  if (contentLeft  > W - margin)    zoomX -= contentLeft - (W - margin);
+  // 底边界不能超出屏幕顶部 margin
+  if (contentBottom < margin)       zoomY += margin - contentBottom;
+  // 顶边界不能超出屏幕底部 margin
+  if (contentTop   > H - margin)    zoomY -= contentTop - (H - margin);
 }
 
 main().then(() => initZoomPan());
