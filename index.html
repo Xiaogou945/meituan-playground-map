@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<title>美团乡村儿童操场 · 全国地图</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#060d1f;font-family:'PingFang SC','Microsoft YaHei',sans-serif;overflow:hidden}
+#app{position:relative;width:100%;height:100%}
+
+#header{
+  position:absolute;top:0;left:0;right:0;z-index:100;
+  padding:14px 24px 10px;
+  background:linear-gradient(180deg,rgba(6,13,31,.96) 0%,rgba(6,13,31,0) 100%);
+  display:flex;align-items:center;gap:14px;
+}
+.logo-box{width:36px;height:36px;background:#FFD100;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 0 16px rgba(255,209,0,.5)}
+.title-group h1{font-size:18px;font-weight:700;color:#fff;letter-spacing:.5px}
+.title-group p{font-size:11px;color:rgba(255,255,255,.45);margin-top:2px}
+.header-stats{margin-left:auto;display:flex;gap:28px}
+.stat-item{text-align:center}
+.stat-num{font-size:22px;font-weight:800;color:#FFD100;line-height:1}
+.stat-label{font-size:11px;color:rgba(255,255,255,.45);margin-top:3px}
+.stat-unit{font-size:13px;font-weight:400;color:rgba(255,209,0,.6)}
+
+#map-wrap{position:absolute;inset:0}
+#map-svg{width:100%;height:100%}
+#anim-canvas{display:block;pointer-events:none}
+
+.province{fill:#0b1e3d;stroke:#1a3a6e;stroke-width:.6;cursor:pointer;transition:fill .2s}
+.province:hover{fill:#163060;stroke:#4a9eff;stroke-width:1.2}
+.heat-1{fill:#0d2040}.heat-2{fill:#0d2a50}.heat-3{fill:#0d3460}.heat-4{fill:#0d3e70}.heat-5{fill:#0d4880}
+/* 市级边界：non-scaling-stroke 保证放大后线宽不变 */
+.city-border{fill:none;stroke:rgba(100,180,255,0.55);stroke-width:0.6;pointer-events:none;vector-effect:non-scaling-stroke}
+/* 县级边界：更细虚线 */
+.county-border{fill:none;stroke:rgba(100,180,255,0.32);stroke-width:0.4;stroke-dasharray:3 3;pointer-events:none;vector-effect:non-scaling-stroke}
+
+.pg-dot{fill:#3a8fff;stroke:rgba(58,143,255,.2);stroke-width:2;cursor:pointer}
+.pg-dot:hover{fill:#70b8ff}
+
+.pg-star{cursor:pointer}
+.pg-star polygon{fill:#FFD100;stroke:#FF9900;stroke-width:.5}
+
+/* 爱心动画用 SVG animateTransform 实现，不用 CSS transform */
+.heart-inner{transform-origin:0 0}
+
+/* 连线和箭头改用 Canvas 绘制，SVG 中不再需要 */
+
+.prov-label{pointer-events:none}
+.prov-label rect{fill:rgba(255,209,0,.1);stroke:rgba(255,209,0,.45);stroke-width:.7}
+.prov-label text{fill:#FFD100;font-size:10px;font-weight:700;text-anchor:middle;dominant-baseline:middle}
+
+.pulse-ring{fill:none;stroke:rgba(255,209,0,.5);stroke-width:1}
+@keyframes pulse-out{0%{transform:scale(1);opacity:.8}100%{transform:scale(3.2);opacity:0}}
+.pulse-ring{animation:pulse-out 2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+
+#legend{
+  position:absolute;bottom:22px;left:22px;z-index:100;
+  background:rgba(6,13,31,.88);border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;padding:14px 18px;backdrop-filter:blur(10px);
+}
+.legend-title{font-size:11px;color:rgba(255,255,255,.4);letter-spacing:1px;margin-bottom:10px}
+.legend-row{display:flex;align-items:center;gap:9px;margin-bottom:8px;font-size:12px;color:rgba(255,255,255,.8)}
+.legend-row:last-child{margin-bottom:0}
+.l-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.l-blue{background:#3a8fff;box-shadow:0 0 6px rgba(58,143,255,.7)}
+.l-yellow{background:#FFD100;box-shadow:0 0 6px rgba(255,209,0,.7)}
+.l-heart{background:#ff4070;box-shadow:0 0 6px rgba(255,64,112,.7)}
+.l-line{width:24px;height:2px;background:linear-gradient(90deg,rgba(255,209,0,.2),#FFD100);border-radius:1px;flex-shrink:0}
+
+
+#loading{
+  position:absolute;inset:0;background:#060d1f;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:999;transition:opacity .6s;
+}
+#loading.hide{opacity:0;pointer-events:none}
+.spinner{width:44px;height:44px;border:3px solid rgba(255,209,0,.2);border-top-color:#FFD100;border-radius:50%;animation:spin .8s linear infinite;margin-bottom:14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading p{color:rgba(255,255,255,.5);font-size:13px}
+
+/* ── 捐赠面板 ── */
+#donation-panel{
+  position:absolute;bottom:0;left:0;right:0;z-index:200;
+  background:linear-gradient(180deg,#0a1628 0%,#060d1f 100%);
+  border-top:1px solid rgba(255,209,0,.25);
+  border-radius:20px 20px 0 0;
+  transform:translateY(100%);
+  transition:transform .35s cubic-bezier(.32,.72,0,1);
+  display:flex;flex-direction:column;
+  max-height:72vh;
+  box-shadow:0 -8px 40px rgba(0,0,0,.6);
+}
+#donation-panel.open{transform:translateY(0)}
+
+.dp-handle{
+  width:36px;height:4px;background:rgba(255,255,255,.2);
+  border-radius:2px;margin:12px auto 0;flex-shrink:0;cursor:pointer;
+}
+.dp-header{
+  padding:14px 20px 0;flex-shrink:0;
+}
+.dp-title{
+  font-size:15px;font-weight:700;color:#fff;
+  display:flex;align-items:center;gap:8px;
+}
+.dp-title .dp-badge{
+  font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;
+}
+.dp-badge-conn{background:rgba(255,209,0,.2);color:#FFD100;border:1px solid rgba(255,209,0,.4)}
+.dp-badge-normal{background:rgba(58,143,255,.2);color:#5aabff;border:1px solid rgba(58,143,255,.35)}
+.dp-subtitle{font-size:11px;color:rgba(255,255,255,.35);margin-top:4px}
+.dp-close{
+  position:absolute;top:14px;right:16px;
+  width:28px;height:28px;border-radius:50%;
+  background:rgba(255,255,255,.08);border:none;cursor:pointer;
+  color:rgba(255,255,255,.5);font-size:16px;line-height:28px;text-align:center;
+  transition:background .2s;
+}
+.dp-close:hover{background:rgba(255,255,255,.15)}
+
+/* Tab */
+.dp-tabs{
+  display:flex;gap:0;margin:14px 20px 0;
+  border-bottom:1px solid rgba(255,255,255,.08);flex-shrink:0;
+}
+.dp-tab{
+  padding:8px 18px;font-size:13px;font-weight:600;
+  color:rgba(255,255,255,.4);cursor:pointer;
+  border-bottom:2px solid transparent;margin-bottom:-1px;
+  transition:color .2s,border-color .2s;
+  display:flex;align-items:center;gap:6px;
+}
+.dp-tab.active{color:#FFD100;border-bottom-color:#FFD100}
+.dp-tab .tab-count{
+  font-size:10px;padding:1px 6px;border-radius:8px;
+  background:rgba(255,255,255,.1);color:rgba(255,255,255,.5);
+}
+.dp-tab.active .tab-count{background:rgba(255,209,0,.2);color:#FFD100}
+
+/* 列表 */
+.dp-list-wrap{flex:1;overflow-y:auto;padding:8px 0 20px;}
+.dp-list-wrap::-webkit-scrollbar{width:3px}
+.dp-list-wrap::-webkit-scrollbar-track{background:transparent}
+.dp-list-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:2px}
+
+.dp-tab-pane{display:none}
+.dp-tab-pane.active{display:block}
+
+.dp-item{
+  display:flex;align-items:center;
+  padding:10px 20px;
+  border-bottom:1px solid rgba(255,255,255,.04);
+  transition:background .15s;cursor:default;
+}
+.dp-item:hover{background:rgba(255,255,255,.03)}
+.dp-item-rank{
+  width:22px;font-size:11px;color:rgba(255,255,255,.25);
+  flex-shrink:0;text-align:center;
+}
+.dp-item-rank.top3{color:#FFD100;font-weight:700}
+.dp-item-avatar{
+  width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:700;flex-shrink:0;margin:0 10px 0 4px;
+}
+.dp-item-avatar.biz{background:linear-gradient(135deg,#1a3a6e,#0d5099);color:#5aabff;border:1px solid rgba(58,143,255,.3)}
+.dp-item-avatar.user{background:linear-gradient(135deg,#2a1a3e,#4a1a6e);color:#c084fc;border:1px solid rgba(192,132,252,.3)}
+.dp-item-info{flex:1;min-width:0}
+.dp-item-name{font-size:13px;color:#fff;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-item-sub{font-size:11px;color:rgba(255,255,255,.35);margin-top:2px}
+.dp-item-sub .highlight{color:#FFD100;font-weight:600}
+.dp-item-amount{
+  font-size:13px;font-weight:700;color:#4ade80;
+  flex-shrink:0;margin-left:8px;
+}
+.dp-item-amount span{font-size:10px;font-weight:400;color:rgba(74,222,128,.7)}
+
+/* 我的标记 */
+.dp-item.my-order{background:rgba(255,209,0,.04)}
+.dp-item.my-order .dp-item-name::after{
+  content:'✓ 我消费过';font-size:9px;
+  background:rgba(255,209,0,.15);color:#FFD100;
+  padding:1px 5px;border-radius:4px;margin-left:6px;
+  font-weight:600;vertical-align:middle;
+}
+
+.dp-empty{text-align:center;padding:40px 20px;color:rgba(255,255,255,.25);font-size:13px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="loading"><div class="spinner"></div><p id="load-msg">正在加载地图数据…</p></div>
+
+  <div id="header">
+    <div class="logo-box">⚽</div>
+    <div class="title-group">
+      <h1>美团乡村儿童操场</h1>
+      <p>全国操场分布地图 · 实时数据</p>
+    </div>
+    <div class="header-stats">
+<div class="stat-item"><div class="stat-num">4,756 <span class="stat-unit">座</span></div><div class="stat-label">已建成操场</div></div>
+<div class="stat-item"><div class="stat-num">20 <span class="stat-unit">座</span></div><div class="stat-label">我助力捐建</div></div>
+<div class="stat-item"><div class="stat-num" id="stat-my-orders">-</div><div class="stat-label">我的爱心订单</div></div>
+    </div>
+  </div>
+
+<div id="map-wrap">
+<svg id="map-svg">
+<defs>
+        <filter id="f-blue" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="2" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="f-yellow" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="4" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="f-red" x="-120%" y="-120%" width="340%" height="340%">
+          <feGaussianBlur stdDeviation="7" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+<g id="g-zoom">
+  <g id="g-provinces"></g>
+  <g id="g-cities"></g>
+  <g id="g-counties"></g>
+  <g id="g-dots"></g>
+  <g id="g-labels"></g>
+  <g id="g-user"></g>
+</g>
+<foreignObject id="fo-canvas" x="0" y="0" width="100%" height="100%" style="pointer-events:none"><canvas id="anim-canvas"></canvas></foreignObject>
+</svg>
+  </div>
+
+  <div id="legend">
+    <div class="legend-title">图 例</div>
+    <div class="legend-row"><div class="l-dot l-blue"></div><span>操场点位</span></div>
+    <div class="legend-row"><div class="l-dot l-yellow"></div><span>我助力捐建的操场</span></div>
+    <div class="legend-row"><div class="l-dot l-heart"></div><span>我的位置（吉林·四平）</span></div>
+    <div class="legend-row"><div class="l-line"></div><span>动态连线（箭头指向操场）</span></div>
+  </div>
+
+  <!-- 捐赠名单面板 -->
+  <div id="donation-panel">
+    <div class="dp-handle" id="dp-handle"></div>
+    <div class="dp-header">
+      <div class="dp-title">
+        <span id="dp-title-text">操场捐赠名单</span>
+        <span class="dp-badge" id="dp-badge"></span>
+      </div>
+      <div class="dp-subtitle" id="dp-subtitle"></div>
+      <button class="dp-close" id="dp-close">×</button>
+    </div>
+    <div class="dp-tabs">
+      <div class="dp-tab active" data-tab="biz">
+        公益商家 <span class="tab-count" id="tab-count-biz">0</span>
+      </div>
+      <div class="dp-tab" data-tab="user">
+        爱心用户 <span class="tab-count" id="tab-count-user">0</span>
+      </div>
+    </div>
+    <div class="dp-list-wrap">
+      <div class="dp-tab-pane active" id="pane-biz"></div>
+      <div class="dp-tab-pane" id="pane-user"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// 工具函数
+// ═══════════════════════════════════════════════════════════════
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'xhref') e.setAttributeNS(XLINK_NS, 'href', v);
+    else e.setAttribute(k, v);
+  }
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 墨卡托投影（手写，不依赖 D3）
+// ═══════════════════════════════════════════════════════════════
+class MercatorProjection {
+  constructor(centerLng, centerLat, scale, tx, ty) {
+    this.centerLng = centerLng;
+    this.centerLat = centerLat * Math.PI / 180;
+    this.scale = scale;
+    this.tx = tx;
+    this.ty = ty;
+  }
+  project(lng, lat) {
+    const lngRad = lng * Math.PI / 180;
+    const latRad = lat * Math.PI / 180;
+    const centerLngRad = this.centerLng * Math.PI / 180;
+    const x = this.tx + this.scale * (lngRad - centerLngRad);
+    const y = this.ty - this.scale * (Math.log(Math.tan(Math.PI / 4 + latRad / 2)) - Math.log(Math.tan(Math.PI / 4 + this.centerLat / 2)));
+    return [x, y];
+  }
+}
+
+let proj;
+function initProjection() {
+  const w = window.innerWidth, h = window.innerHeight;
+  // 精确计算：让中国地图（lng 73.5-135, lat 18-53.5）完整显示
+  // x方向：scale*(135-73.5)*PI/180 = w - 60  =>  scale = (w-60)/1.0733
+  // 乘以1.07修正墨卡托投影纬度拉伸，让地图垂直方向也充分填充
+  const scale = (w - 60) / 1.0733 * 1.07;
+  // tx：让 x_west(lng=73.5) = 30
+  const tx = 30 + scale * (105 - 73.5) * Math.PI / 180;
+  // ty：垂直居中（考虑顶部header约60px）
+  const centerLatRad = 38 * Math.PI / 180;
+  const mercN = Math.log(Math.tan(Math.PI/4 + 53.5*Math.PI/360)) - Math.log(Math.tan(Math.PI/4 + centerLatRad/2));
+  const mercS = Math.log(Math.tan(Math.PI/4 + 18*Math.PI/360)) - Math.log(Math.tan(Math.PI/4 + centerLatRad/2));
+  // 先用临时ty=0计算北边界的y偏移量
+  const tempProj = new MercatorProjection(105, 38, scale, tx, 0);
+  // 中国最北点约 lat=53.5（黑龙江漠河）
+  const [, yNorthAt0] = tempProj.project(105, 53.5);
+  // 中国最南点约 lat=18（海南三沙）
+  const [, ySouthAt0] = tempProj.project(105, 18);
+  // 让北边界 = 55px（header高度），南边界 = h-15px
+  const contentH = ySouthAt0 - yNorthAt0;
+  const availH = h - 55 - 15;
+  // 如果内容比可用空间大，需要缩放（这里简化：直接居中）
+  const ty = 55 - yNorthAt0 + Math.max(0, (availH - contentH) / 2);
+  proj = new MercatorProjection(105, 38, scale, tx, ty);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 数据
+// ═══════════════════════════════════════════════════════════════
+const PROVINCE_DATA = [{"count":210,"adCode":"370000","serialNo":"4629","longitude":"117.120807","latitude":"36.651136"},{"count":148,"adCode":"620000","serialNo":"4637","longitude":"103.834433","latitude":"36.061391"},{"count":62,"adCode":"320000","serialNo":"4633","longitude":"118.796416","latitude":"32.058282"},{"count":1,"adCode":"110000","serialNo":"3914","longitude":"116.407335","latitude":"39.904526"},{"count":295,"adCode":"530000","serialNo":"4743","longitude":"102.833173","latitude":"24.87962"},{"count":37,"adCode":"460000","serialNo":"4626","longitude":"110.202378","latitude":"20.04643"},{"count":6,"adCode":"330000","serialNo":"4137","longitude":"120.209873","latitude":"30.245744"},{"count":1,"adCode":"310000","serialNo":"3473","longitude":"121.473707","latitude":"31.230244"},{"count":44,"adCode":"120000","serialNo":"4458","longitude":"117.201189","latitude":"39.084102"},{"count":165,"adCode":"610000","serialNo":"4643","longitude":"108.939474","latitude":"34.341973"},{"count":205,"adCode":"650000","serialNo":"4636","longitude":"87.616597","latitude":"43.826519"},{"count":1172,"adCode":"520000","serialNo":"4639","longitude":"106.630122","latitude":"26.64735"},{"count":93,"adCode":"340000","serialNo":"4623","longitude":"117.227257","latitude":"31.81916"},{"count":136,"adCode":"430000","serialNo":"4625","longitude":"112.938819","latitude":"28.227724"},{"count":137,"adCode":"130000","serialNo":"4628","longitude":"114.51458","latitude":"38.042575"},{"count":64,"adCode":"210000","serialNo":"4640","longitude":"123.466198","latitude":"41.676685"},{"count":398,"adCode":"510000","serialNo":"4647","longitude":"104.066826","latitude":"30.573028"},{"count":44,"adCode":"640000","serialNo":"4455","longitude":"106.230393","latitude":"38.48674"},{"count":47,"adCode":"220000","serialNo":"4641","longitude":"125.323715","latitude":"43.816522"},{"count":61,"adCode":"350000","serialNo":"4644","longitude":"119.296562","latitude":"26.073993"},{"count":93,"adCode":"420000","serialNo":"4632","longitude":"114.305278","latitude":"30.592778"},{"count":162,"adCode":"440000","serialNo":"4785","longitude":"113.266443","latitude":"23.128604"},{"count":72,"adCode":"500000","serialNo":"4634","longitude":"106.551742","latitude":"29.562778"},{"count":88,"adCode":"140000","serialNo":"4645","longitude":"112.549064","latitude":"37.870493"},{"count":101,"adCode":"360000","serialNo":"4638","longitude":"115.858504","latitude":"28.683121"},{"count":54,"adCode":"230000","serialNo":"4624","longitude":"126.535044","latitude":"45.803252"},{"count":79,"adCode":"630000","serialNo":"4659","longitude":"101.777836","latitude":"36.617336"},{"count":328,"adCode":"410000","serialNo":"4635","longitude":"113.625661","latitude":"34.747189"},{"count":41,"adCode":"150000","serialNo":"4622","longitude":"111.748781","latitude":"40.84261"},{"count":204,"adCode":"540000","serialNo":"4631","longitude":"91.171775","latitude":"29.652289"},{"count":208,"adCode":"450000","serialNo":"4646","longitude":"108.366692","latitude":"22.816354"}];
+
+const PROV_NAMES = {"110000":"北京","120000":"天津","130000":"河北","140000":"山西","150000":"内蒙古","210000":"辽宁","220000":"吉林","230000":"黑龙江","310000":"上海","320000":"江苏","330000":"浙江","340000":"安徽","350000":"福建","360000":"江西","370000":"山东","410000":"河南","420000":"湖北","430000":"湖南","440000":"广东","450000":"广西","460000":"海南","500000":"重庆","510000":"四川","520000":"贵州","530000":"云南","540000":"西藏","610000":"陕西","620000":"甘肃","630000":"青海","640000":"宁夏","650000":"新疆"};
+
+const USER = { lng: 124.3706, lat: 43.1668 };
+
+let countyData = [];
+const connectedSerials = new Set();
+
+// ═══════════════════════════════════════════════════════════════
+// GeoJSON → SVG path
+// ═══════════════════════════════════════════════════════════════
+function coordsToPath(rings) {
+  return rings.map(ring =>
+    ring.map(([lng, lat], i) => {
+      const [x, y] = proj.project(lng, lat);
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ') + 'Z'
+  ).join(' ');
+}
+
+function featureToPath(feature) {
+  const geom = feature.geometry;
+  if (!geom) return '';
+  if (geom.type === 'Polygon') return coordsToPath(geom.coordinates);
+  if (geom.type === 'MultiPolygon') return geom.coordinates.map(poly => coordsToPath(poly)).join(' ');
+  return '';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 热力色
+// ═══════════════════════════════════════════════════════════════
+function heatClass(count) {
+  if (count >= 500) return 'heat-5';
+  if (count >= 200) return 'heat-4';
+  if (count >= 100) return 'heat-3';
+  if (count >= 50)  return 'heat-2';
+  if (count >= 1)   return 'heat-1';
+  return '';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 绘制省份
+// ═══════════════════════════════════════════════════════════════
+function drawProvinces(geoData) {
+  const g = document.getElementById('g-provinces');
+  g.innerHTML = '';
+  const countMap = {};
+  PROVINCE_DATA.forEach(p => { countMap[String(p.adCode)] = p; });
+
+  // 保存省级 features 供行政区划懒加载使用
+  provinceFeatures = geoData.features;
+
+  geoData.features.forEach(feat => {
+    const code = String(feat.properties.adcode);
+    const pd = countMap[code];
+    const d = featureToPath(feat);
+    if (!d) return;
+
+    const path = el('path', {
+      class: 'province ' + heatClass(pd ? pd.count : 0),
+      d,
+      'data-code': code
+    }, g);
+
+path.addEventListener('click', () => {
+if (pd) openDonationPanel(pd, false, PROV_NAMES[code] || feat.properties.name);
+});
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 行政区划懒加载（市级 / 县级）
+// ═══════════════════════════════════════════════════════════════
+const geoCache = new Map(); // code → GeoJSON features[]
+
+async function fetchGeo(code) {
+  if (geoCache.has(code)) return geoCache.get(code);
+  try {
+    const url = `https://geo.datav.aliyun.com/areas_v3/bound/${code}_full.json`;
+    const resp = await fetch(url);
+    const json = await resp.json();
+    const features = json.features || [];
+    geoCache.set(code, features);
+    return features;
+  } catch(e) {
+    geoCache.set(code, []); // 失败也缓存空数组，避免重复请求
+    return [];
+  }
+}
+
+// 获取当前视口覆盖的省级 adcode 列表
+let provinceFeatures = []; // 由 drawProvinces 填充
+
+function getVisibleProvCodes() {
+  const W = window.innerWidth, H = window.innerHeight;
+  // 视口四角在原始坐标系中的范围
+  const vx0 = -zoomX / zoomK, vy0 = -zoomY / zoomK;
+  const vx1 = vx0 + W / zoomK,  vy1 = vy0 + H / zoomK;
+
+  return provinceFeatures
+    .filter(feat => {
+      const c = feat.properties.centroid || feat.properties.center;
+      if (!c) return false;
+      const [px, py] = proj.project(c[0], c[1]);
+      return px >= vx0 - 50 && px <= vx1 + 50 && py >= vy0 - 50 && py <= vy1 + 50;
+    })
+    .map(feat => String(feat.properties.adcode));
+}
+
+// 绘制一批 features 到指定 g 元素
+function renderBorderFeatures(features, g, cls) {
+  if (!features || features.length === 0) return;
+  const frag = document.createElementNS(SVG_NS, 'g');
+  features.forEach(feat => {
+    const d = featureToPath(feat);
+    if (!d) return;
+    el('path', { class: cls, d }, frag);
+  });
+  g.appendChild(frag);
+  // 确保父层可见（异步fetch完成后display可能仍是none）
+  if (g.style.display === 'none') g.style.display = '';
+}
+
+// 当前已渲染的市级省份集合 & 县级城市集合
+const renderedCityCodes = new Set();
+const renderedCountyCodes = new Set();
+
+async function updateSubBorders() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const vx0 = -zoomX / zoomK, vy0 = -zoomY / zoomK;
+  const vx1 = vx0 + W / zoomK,  vy1 = vy0 + H / zoomK;
+
+  const gCities   = document.getElementById('g-cities');
+  const gCounties = document.getElementById('g-counties');
+
+  // ── 市级：zoomK ≥ 1.8 时显示 ──
+  if (zoomK >= 1.8) {
+    gCities.style.display = '';
+    const provCodes = getVisibleProvCodes();
+    const fetchPromises = [];
+    for (const code of provCodes) {
+      if (renderedCityCodes.has(code)) continue;
+      renderedCityCodes.add(code);
+      fetchPromises.push(
+        fetchGeo(code).then(features => {
+          // 再次检查：fetch期间用户可能已缩小
+          if (zoomK >= 1.8) renderBorderFeatures(features, gCities, 'city-border');
+        })
+      );
+    }
+    await Promise.all(fetchPromises);
+    // fetch全部完成后确保display正确
+    if (zoomK >= 1.8) gCities.style.display = '';
+  } else {
+    gCities.style.display = 'none';
+  }
+
+  // ── 县级：zoomK ≥ 3.5 时显示 ──
+  if (zoomK >= 3.5) {
+    gCounties.style.display = '';
+    const provCodes = getVisibleProvCodes();
+    for (const provCode of provCodes) {
+      const cityFeatures = geoCache.get(provCode) || [];
+      for (const feat of cityFeatures) {
+        const cityCode = String(feat.properties.adcode);
+        if (renderedCountyCodes.has(cityCode)) continue;
+        const c = feat.properties.centroid || feat.properties.center;
+        if (c) {
+          const [px, py] = proj.project(c[0], c[1]);
+          if (px < vx0 - 100 || px > vx1 + 100 || py < vy0 - 100 || py > vy1 + 100) continue;
+        }
+        renderedCountyCodes.add(cityCode);
+        fetchGeo(cityCode).then(features => {
+          if (zoomK >= 3.5) renderBorderFeatures(features, gCounties, 'county-border');
+        });
+      }
+    }
+  } else {
+    gCounties.style.display = 'none';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 绘制省级标签（防重叠）
+// ═══════════════════════════════════════════════════════════════
+function drawLabels(geoData) {
+  const g = document.getElementById('g-labels');
+  g.innerHTML = '';
+  const countMap = {};
+  PROVINCE_DATA.forEach(p => { countMap[String(p.adCode)] = p.count; });
+
+  // 按操场数量降序排列，优先显示数量多的
+  const items = [];
+  geoData.features.forEach(feat => {
+    const code = String(feat.properties.adcode);
+    const count = countMap[code];
+    if (!count || count < 1) return;
+    const center = feat.properties.centroid || feat.properties.center;
+    if (!center) return;
+    const [px, py] = proj.project(center[0], center[1]);
+    const name = (feat.properties.name || '').replace(/[省市自治区壮族回族维吾尔族]/g, '');
+    items.push({ px, py, name, count, code });
+  });
+  // 用户所在省（吉林）强制排第一，确保一定显示
+  items.sort((a, b) => {
+    if (a.code === '220000') return -1;
+    if (b.code === '220000') return 1;
+    return b.count - a.count;
+  });
+
+  // 防重叠：记录已放置标签的位置
+  const placed = [];
+  const MIN_DIST = 36; // 最小间距（像素）
+  // 用户爱心位置，标签需要避开（用户所在省不受此限制）
+  const [userX, userY] = proj.project(USER.lng, USER.lat);
+
+  items.forEach(item => {
+    const { px, py, name, count, code } = item;
+    const isUserProv = code === '220000';
+    // 检查与已放置标签的距离（用户所在省豁免）
+    const tooClose = !isUserProv && placed.some(p => {
+      const dx = p.x - px, dy = p.y - py;
+      return Math.sqrt(dx*dx + dy*dy) < MIN_DIST;
+    });
+    if (tooClose) return;
+    // 检查与用户爱心的距离（避让半径35px，用户所在省豁免）
+    const dux = userX - px, duy = userY - py;
+    if (!isUserProv && Math.sqrt(dux*dux + duy*duy) < 35) return;
+
+    placed.push({ x: px, y: py });
+
+    const label = `${name} ${count}`;
+    const tw = label.length * 7.2 + 10;
+    const th = 18;
+
+    const lg = el('g', { class: 'prov-label', transform: `translate(${px.toFixed(1)},${py.toFixed(1)})` }, g);
+    el('rect', { x: (-tw/2).toFixed(1), y: (-th/2).toFixed(1), width: tw.toFixed(1), height: th, rx: 5 }, lg);
+    const t = el('text', {}, lg);
+    t.textContent = label;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 星星路径
+// ═══════════════════════════════════════════════════════════════
+function starPoints(cx, cy, outerR, innerR, n) {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const angle = (i * Math.PI / n) - Math.PI / 2;
+    const r = i % 2 === 0 ? outerR : innerR;
+    pts.push(`${(cx + r * Math.cos(angle)).toFixed(2)},${(cy + r * Math.sin(angle)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 缩放 & 平移状态
+// ═══════════════════════════════════════════════════════════════
+let zoomK = 1;       // 当前缩放倍数
+let zoomX = 0;       // 平移 X
+let zoomY = 0;       // 平移 Y
+const MIN_K = 1, MAX_K = 8;
+
+// 将 g-zoom 的 transform 同步（Canvas 在 draw 循环里自己处理缩放）
+function applyZoom() {
+  const g = document.getElementById('g-zoom');
+  g.setAttribute('transform', `translate(${zoomX.toFixed(2)},${zoomY.toFixed(2)}) scale(${zoomK.toFixed(4)})`);
+}
+
+// 节流重绘点位（缩放结束后触发）
+let redrawTimer = null;
+function scheduleRedrawDots() {
+  clearTimeout(redrawTimer);
+  redrawTimer = setTimeout(() => {
+    drawDots();
+    // 重绘连线（用户坐标不变，但缩放后需要重新计算canvas坐标）
+    const [ux, uy] = proj.project(USER.lng, USER.lat);
+    initCanvas(ux, uy);
+    // 按缩放级别更新行政区划边界
+    updateSubBorders();
+  }, 120);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 绘制操场点位
+// ═══════════════════════════════════════════════════════════════
+function drawDots() {
+  const g = document.getElementById('g-dots');
+  g.innerHTML = '';
+  const W = window.innerWidth, H = window.innerHeight;
+
+  // 根据缩放级别决定显示数量和点大小
+  // zoomK=1 → 800点/r=2.8, zoomK=2 → 2000点/r=2.2, zoomK=3+ → 全量/r=1.8
+  let maxDots, dotR;
+  if (zoomK < 1.5) {
+    maxDots = 800; dotR = 2.8;
+  } else if (zoomK < 2.5) {
+    maxDots = 2000; dotR = 2.2;
+  } else if (zoomK < 4) {
+    maxDots = 4000; dotR = 1.8;
+  } else {
+    maxDots = Infinity; dotR = 1.5;
+  }
+
+  // 当前视口在原始坐标系中的范围（考虑缩放平移）
+  const vx0 = -zoomX / zoomK - 40 / zoomK;
+  const vy0 = -zoomY / zoomK - 40 / zoomK;
+  const vx1 = vx0 + W / zoomK + 80 / zoomK;
+  const vy1 = vy0 + H / zoomK + 80 / zoomK;
+
+  const nonConn = countyData.filter(p => !connectedSerials.has(p.serialNo));
+  // 先过滤视口内的点，再按数量限制采样
+  const inView = nonConn.filter(p => {
+    const lng = +p.longitude, lat = +p.latitude;
+    if (!lng || !lat) return false;
+    const [x, y] = proj.project(lng, lat);
+    return x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1;
+  });
+  // 视口内点数超过上限时随机采样，否则全显
+  const sample = inView.length > maxDots ? shuffle(inView).slice(0, maxDots) : inView;
+  const connArr = countyData.filter(p => connectedSerials.has(p.serialNo));
+
+  // 蓝色点（用 DocumentFragment 批量插入提升性能）
+  const frag = document.createElementNS(SVG_NS, 'g');
+  sample.forEach(p => {
+    const [x, y] = proj.project(+p.longitude, +p.latitude);
+    const c = el('circle', {
+      class: 'pg-dot',
+      cx: x.toFixed(1), cy: y.toFixed(1), r: dotR
+    }, frag);
+    c.addEventListener('click', () => openDonationPanel(p, false, getProvName(p.adCode)));
+  });
+  g.appendChild(frag);
+
+  // 黄色星星（始终全量显示，不受视口裁剪）
+  const starR = Math.max(4, 7 / Math.sqrt(zoomK)); // 缩放时星星适当缩小
+  const innerR = Math.max(2, 3 / Math.sqrt(zoomK));
+  connArr.forEach(p => {
+    const lng = +p.longitude, lat = +p.latitude;
+    if (!lng || !lat) return;
+    const [x, y] = proj.project(lng, lat);
+
+    const sg = el('g', { class: 'pg-star', transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` }, g);
+    el('circle', { class: 'pulse-ring', cx: 0, cy: 0, r: 5 }, sg);
+    el('polygon', { points: starPoints(0, 0, starR, innerR, 5) }, sg);
+    sg.addEventListener('click', () => openDonationPanel(p, true, getProvName(p.adCode)));
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 绘制用户爱心
+// ═══════════════════════════════════════════════════════════════
+function drawUser() {
+  const [ux, uy] = proj.project(USER.lng, USER.lat);
+  const g = document.getElementById('g-user');
+  g.innerHTML = '';
+
+  // 外层 g 负责位移（不参与动画）
+  const outer = el('g', { id: 'user-heart', transform: `translate(${ux.toFixed(1)},${uy.toFixed(1)})` }, g);
+
+  // 光晕圈（静态）
+  [22, 15, 9].forEach((r, i) => {
+    el('circle', { r, fill: 'none', stroke: `rgba(255,60,100,${0.12 + i * 0.08})`, 'stroke-width': 1 }, outer);
+  });
+
+  // 内层 g 负责缩放动画
+  const inner = el('g', { class: 'heart-inner' }, outer);
+
+  // 爱心
+  el('path', {
+    d: 'M0,5 C-0.5,3.5 -10,-2 -10,-8 C-10,-13.5 -5,-15.5 0,-10.5 C5,-15.5 10,-13.5 10,-8 C10,-2 0.5,3.5 0,5 Z',
+    fill: '#ff4070', stroke: '#ff80a0', 'stroke-width': 1
+  }, inner);
+
+  // SVG animateTransform 实现心跳
+  const anim = document.createElementNS(SVG_NS, 'animateTransform');
+  anim.setAttribute('attributeName', 'transform');
+  anim.setAttribute('type', 'scale');
+  anim.setAttribute('values', '1;1.2;1');
+  anim.setAttribute('dur', '1.6s');
+  anim.setAttribute('repeatCount', 'indefinite');
+  anim.setAttribute('additive', 'sum');
+  inner.appendChild(anim);
+
+  // 标签（放在 outer，不参与缩放）
+  const t = el('text', { y: 22, 'text-anchor': 'middle', fill: '#ff4070', 'font-size': 11, 'font-weight': 700 }, outer);
+  t.textContent = '我';
+
+  return [ux, uy];
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Canvas 动画：连线 + 箭头（替代 SVG animateMotion）
+// ═══════════════════════════════════════════════════════════════
+let animRAF = null;
+let connLines = []; // { x1,y1,x2,y2, speed, t, trailLen }
+
+function initCanvas(ux, uy) {
+  const canvas = document.getElementById('anim-canvas');
+  const dpr = window.devicePixelRatio || 1;
+  const W = window.innerWidth, H = window.innerHeight;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const connArr = countyData.filter(p => connectedSerials.has(p.serialNo));
+  connLines = connArr.map((p, idx) => {
+    const lng = +p.longitude, lat = +p.latitude;
+    if (!lng || !lat) return null;
+    const [tx, ty] = proj.project(lng, lat);
+    return {
+      x1: ux, y1: uy, x2: tx, y2: ty,
+      speed: 0.28 + Math.random() * 0.18,  // 每帧前进比例
+      t: -(idx * 0.055),                    // 错开起始时间
+      trailLen: 0.12 + Math.random() * 0.08 // 拖尾长度（占路径比例）
+    };
+  }).filter(Boolean);
+
+  if (animRAF) cancelAnimationFrame(animRAF);
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // 应用当前缩放平移（与 SVG g-zoom 保持一致）
+    ctx.save();
+    ctx.translate(zoomX, zoomY);
+    ctx.scale(zoomK, zoomK);
+
+    connLines.forEach(line => {
+      // 推进 t（0~1 循环）
+      line.t += line.speed / 60;
+      if (line.t > 1) line.t -= 1;
+      if (line.t < 0) return; // 延迟未到
+
+      const { x1, y1, x2, y2, t, trailLen } = line;
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.sqrt(dx*dx + dy*dy);
+      if (len < 1) return;
+
+      // ── 静态虚线底色 ──
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,209,0,0.18)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+
+      // ── 拖尾光带 ──
+      const headT = t;
+      const tailT = Math.max(0, t - trailLen);
+      const hx = x1 + dx * headT, hy = y1 + dy * headT;
+      const tx2 = x1 + dx * tailT, ty2 = y1 + dy * tailT;
+
+      const grad = ctx.createLinearGradient(tx2, ty2, hx, hy);
+      grad.addColorStop(0, 'rgba(255,209,0,0)');
+      grad.addColorStop(1, 'rgba(255,209,0,0.85)');
+      ctx.save();
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(tx2, ty2);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+      ctx.restore();
+
+      // ── 箭头（头部三角形）──
+      const angle = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#FFD100';
+      ctx.shadowColor = 'rgba(255,209,0,0.9)';
+      ctx.shadowBlur = 6 / zoomK;
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(-4, -3);
+      ctx.lineTo(-4, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // ── 头部光点 ──
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hx, hy, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.shadowColor = 'rgba(255,209,0,1)';
+      ctx.shadowBlur = 8 / zoomK;
+      ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.restore();
+    animRAF = requestAnimationFrame(draw);
+  }
+
+  draw();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 假数据生成器
+// ═══════════════════════════════════════════════════════════════
+const BIZ_PREFIXES = ['美味','香飘','老字号','金牌','御品','鲜美','正宗','家常','招牌','特色','百年','传统','精品','优选','臻品'];
+const BIZ_MIDS = ['川菜','湘菜','粤菜','烤鸭','火锅','烧烤','麻辣','炸鸡','奶茶','咖啡','快餐','小吃','面馆','饺子','米粉'];
+const BIZ_SUFFS = ['餐厅','小馆','食府','外卖','厨房','工坊','铺子','堂','坊','家'];
+const USER_SURNS = ['王','李','张','刘','陈','杨','赵','黄','周','吴','徐','孙','胡','朱','高','林','何','郭','马','罗'];
+const USER_NAMES = ['小明','小红','小华','小丽','小强','小芳','小军','小燕','小龙','小凤','大壮','阿花','阿强','阿梅','阿伟'];
+const EMOJIS = ['🌟','💫','🎯','🏆','🌈','🦋','🌸','🍀','🎪','🎨'];
+
+// ── 幼儿园名称词库 ──
+const KG_PROV_CITIES = {
+  '110000':['朝阳区','海淀区','丰台区','通州区','昌平区'],
+  '120000':['河西区','南开区','滨海新区','武清区','宝坻区'],
+  '130000':['石家庄','保定','唐山','邯郸','沧州','廊坊','衡水'],
+  '140000':['太原','大同','运城','临汾','长治','晋城','朔州'],
+  '150000':['呼和浩特','包头','赤峰','通辽','鄂尔多斯','乌兰察布'],
+  '210000':['沈阳','大连','鞍山','抚顺','本溪','丹东','锦州'],
+  '220000':['长春','吉林','四平','通化','白山','松原','白城'],
+  '230000':['哈尔滨','齐齐哈尔','牡丹江','佳木斯','大庆','绥化','鸡西'],
+  '310000':['浦东新区','闵行区','宝山区','嘉定区','松江区','青浦区'],
+  '320000':['南京','苏州','无锡','徐州','常州','南通','扬州','盐城'],
+  '330000':['杭州','宁波','温州','绍兴','金华','嘉兴','台州','丽水'],
+  '340000':['合肥','芜湖','蚌埠','阜阳','宿州','六安','亳州','滁州'],
+  '350000':['福州','厦门','泉州','漳州','莆田','三明','南平','龙岩'],
+  '360000':['南昌','赣州','上饶','吉安','宜春','抚州','九江','景德镇'],
+  '370000':['济南','青岛','烟台','潍坊','临沂','济宁','菏泽','淄博'],
+  '410000':['郑州','洛阳','南阳','开封','许昌','周口','商丘','信阳'],
+  '420000':['武汉','宜昌','襄阳','荆州','黄冈','孝感','十堰','恩施'],
+  '430000':['长沙','株洲','湘潭','衡阳','邵阳','岳阳','常德','郴州'],
+  '440000':['广州','深圳','东莞','佛山','惠州','中山','珠海','汕头'],
+  '450000':['南宁','柳州','桂林','梧州','北海','贵港','玉林','百色'],
+  '460000':['海口','三亚','儋州','文昌','琼海','万宁','东方','澄迈'],
+  '500000':['渝北区','江北区','南岸区','九龙坡区','沙坪坝区','合川区','永川区'],
+  '510000':['成都','绵阳','德阳','宜宾','南充','达州','乐山','泸州'],
+  '520000':['贵阳','遵义','毕节','黔南','黔东南','铜仁','安顺','六盘水'],
+  '530000':['昆明','曲靖','大理','红河','文山','楚雄','玉溪','保山'],
+  '540000':['拉萨','日喀则','山南','林芝','昌都','那曲','阿里'],
+  '610000':['西安','咸阳','宝鸡','渭南','汉中','延安','榆林','安康'],
+  '620000':['兰州','天水','白银','庆阳','平凉','张掖','武威','定西'],
+  '630000':['西宁','海东','海北','黄南','海南州','果洛','玉树','海西'],
+  '640000':['银川','石嘴山','吴忠','固原','中卫'],
+  '650000':['乌鲁木齐','昌吉','伊犁','阿克苏','喀什','和田','哈密','吐鲁番']
+};
+const KG_CHARS = ['阳光','希望','未来','启航','育才','博爱','春苗','彩虹','星光','乐园',
+  '童心','蓓蕾','朝霞','翠竹','金苗','绿洲','晨曦','蒲公英','向日葵','小树苗',
+  '红星','育苗','新苗','百花','桃李','春晖','明德','崇文','育英','培英'];
+
+// 根据 serialNo + adCode 生成确定性幼儿园名称
+const kgNameCache = new Map();
+function genKindergartenName(serialNo, adCode) {
+  const key = serialNo + '_' + adCode;
+  if (kgNameCache.has(key)) return kgNameCache.get(key);
+  const seed = serialNo.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7919);
+  const rand = seededRand(seed);
+  const provCode = String(adCode || '').slice(0, 2) + '0000';
+  const provName = PROV_NAMES[provCode] || PROV_NAMES[String(adCode)] || '';
+  const cities = KG_PROV_CITIES[provCode] || KG_PROV_CITIES[String(adCode)] || ['某市'];
+  const city = cities[Math.floor(rand() * cities.length)];
+  const char = KG_CHARS[Math.floor(rand() * KG_CHARS.length)];
+  const name = `${provName}${city}${char}幼儿园操场`;
+  kgNameCache.set(key, name);
+  return name;
+}
+
+// 用 serialNo 作为种子，保证同一操场每次生成相同数据
+function seededRand(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0xffffffff;
+  };
+}
+
+function genBizName(rand) {
+  const p = BIZ_PREFIXES[Math.floor(rand() * BIZ_PREFIXES.length)];
+  const m = BIZ_MIDS[Math.floor(rand() * BIZ_MIDS.length)];
+  const s = BIZ_SUFFS[Math.floor(rand() * BIZ_SUFFS.length)];
+  return p + m + s;
+}
+
+function genUserName(rand) {
+  const surns = USER_SURNS[Math.floor(rand() * USER_SURNS.length)];
+  const emoji = EMOJIS[Math.floor(rand() * EMOJIS.length)];
+  const name = USER_NAMES[Math.floor(rand() * USER_NAMES.length)];
+  return surns + name + emoji;
+}
+
+// 生成某操场的完整捐赠数据（懒加载，按 serialNo 缓存）
+const donationCache = new Map();
+
+function genDonationData(serialNo, isConn) {
+  if (donationCache.has(serialNo)) return donationCache.get(serialNo);
+
+  const seed = serialNo.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 0);
+  const rand = seededRand(seed);
+
+  // 公益商家：约 80~120 条（模拟真实感，不造1万条避免卡顿）
+  const bizCount = 80 + Math.floor(rand() * 40);
+  const bizList = [];
+  for (let i = 0; i < bizCount; i++) {
+    bizList.push({
+      name: genBizName(rand),
+      amount: Math.floor(rand() * 4800 + 200),   // 200~5000元
+      myOrders: 0  // 默认无
+    });
+  }
+
+  // 爱心用户：约 250~350 条
+  const userCount = 250 + Math.floor(rand() * 100);
+  const userList = [];
+  for (let i = 0; i < userCount; i++) {
+    userList.push({
+      name: genUserName(rand),
+      amount: Math.floor(rand() * 480 + 20)  // 20~500元
+    });
+  }
+
+  // 如果是关联操场，随机给 3~8 个商家打上"我消费过"标记
+  if (isConn) {
+    const myOrderCount = 3 + Math.floor(rand() * 6);
+    const indices = new Set();
+    while (indices.size < Math.min(myOrderCount, bizList.length)) {
+      indices.add(Math.floor(rand() * bizList.length));
+    }
+    indices.forEach(idx => {
+      bizList[idx].myOrders = 1 + Math.floor(rand() * 9); // 1~9笔
+    });
+  }
+
+  // 排序：有我的订单的置顶（按订单数倒排），其余按捐赠额倒排
+  bizList.sort((a, b) => {
+    if (a.myOrders !== b.myOrders) return b.myOrders - a.myOrders;
+    return b.amount - a.amount;
+  });
+  userList.sort((a, b) => b.amount - a.amount);
+
+  const data = { bizList, userList };
+  donationCache.set(serialNo, data);
+  return data;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// 捐赠面板
+// ═══════════════════════════════════════════════════════════════
+let currentTab = 'biz';
+
+function getProvName(adCode) {
+  if (!adCode) return '未知省份';
+  const code = String(adCode);
+  // 先精确匹配省级代码
+  if (PROV_NAMES[code]) return PROV_NAMES[code];
+  // 再用前两位 + '0000' 匹配（县级→省级）
+  const provCode = code.slice(0, 2) + '0000';
+  return PROV_NAMES[provCode] || '未知省份';
+}
+
+function openDonationPanel(p, isConn, provName) {
+  const kgName = genKindergartenName(p.serialNo, p.adCode);
+  const panel = document.getElementById('donation-panel');
+
+  // 标题：幼儿园操场捐赠名单
+  document.getElementById('dp-title-text').textContent = kgName + '捐赠名单';
+  const badge = document.getElementById('dp-badge');
+  if (isConn) {
+    badge.textContent = '⭐ 我助力捐建的操场';
+    badge.className = 'dp-badge dp-badge-conn';
+  } else {
+    badge.textContent = '🔵 公益操场';
+    badge.className = 'dp-badge dp-badge-normal';
+  }
+  document.getElementById('dp-subtitle').textContent =
+    `编号 #${p.serialNo} · ${(+p.longitude).toFixed(2)}°E, ${(+p.latitude).toFixed(2)}°N`;
+
+  // 生成数据
+  const { bizList, userList } = genDonationData(p.serialNo, isConn);
+
+  // 更新 Tab 计数
+  document.getElementById('tab-count-biz').textContent = bizList.length;
+  document.getElementById('tab-count-user').textContent = userList.length;
+
+  // 渲染商家列表
+  const paneBiz = document.getElementById('pane-biz');
+  paneBiz.innerHTML = '';
+  if (bizList.length === 0) {
+    paneBiz.innerHTML = '<div class="dp-empty">暂无公益商家数据</div>';
+  } else {
+    const frag = document.createDocumentFragment();
+    bizList.forEach((biz, i) => {
+      const div = document.createElement('div');
+      div.className = 'dp-item' + (biz.myOrders > 0 ? ' my-order' : '');
+
+      const rankCls = i < 3 ? 'dp-item-rank top3' : 'dp-item-rank';
+      const rankText = i < 3 ? ['🥇','🥈','🥉'][i] : (i + 1);
+      const initial = biz.name.slice(0, 1);
+
+      let subHtml = '';
+      if (biz.myOrders > 0) {
+        subHtml = `<div class="dp-item-sub">您消费过 <span class="highlight">${biz.myOrders} 笔</span>爱心订单</div>`;
+      }
+
+      div.innerHTML = `
+        <div class="${rankCls}">${rankText}</div>
+        <div class="dp-item-avatar biz">${initial}</div>
+        <div class="dp-item-info">
+          <div class="dp-item-name">${biz.name}</div>
+          ${subHtml}
+        </div>
+        <div class="dp-item-amount">¥${biz.amount.toLocaleString()}<span> 元</span></div>`;
+      frag.appendChild(div);
+    });
+    paneBiz.appendChild(frag);
+  }
+
+  // 渲染用户列表
+  const paneUser = document.getElementById('pane-user');
+  paneUser.innerHTML = '';
+  if (userList.length === 0) {
+    paneUser.innerHTML = '<div class="dp-empty">暂无爱心用户数据</div>';
+  } else {
+    const frag = document.createDocumentFragment();
+    userList.forEach((user, i) => {
+      const div = document.createElement('div');
+      div.className = 'dp-item';
+      const rankCls = i < 3 ? 'dp-item-rank top3' : 'dp-item-rank';
+      const rankText = i < 3 ? ['🥇','🥈','🥉'][i] : (i + 1);
+      const initial = user.name.slice(0, 1);
+      div.innerHTML = `
+        <div class="${rankCls}">${rankText}</div>
+        <div class="dp-item-avatar user">${initial}</div>
+        <div class="dp-item-info">
+          <div class="dp-item-name">${user.name}</div>
+        </div>
+        <div class="dp-item-amount">¥${user.amount.toLocaleString()}<span> 元</span></div>`;
+      frag.appendChild(div);
+    });
+    paneUser.appendChild(frag);
+  }
+
+  // 重置到商家 Tab
+  switchTab('biz');
+
+  // 打开面板
+  panel.classList.add('open');
+}
+
+function closeDonationPanel() {
+  document.getElementById('donation-panel').classList.remove('open');
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.dp-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  document.querySelectorAll('.dp-tab-pane').forEach(p => {
+    p.classList.toggle('active', p.id === 'pane-' + tab);
+  });
+}
+
+// 面板事件绑定
+document.getElementById('dp-close').addEventListener('click', closeDonationPanel);
+document.getElementById('dp-handle').addEventListener('click', closeDonationPanel);
+document.querySelectorAll('.dp-tab').forEach(t => {
+  t.addEventListener('click', () => switchTab(t.dataset.tab));
+});
+// 点击地图空白处关闭
+document.getElementById('map-svg').addEventListener('click', e => {
+  if (e.target.tagName === 'svg' || e.target.id === 'map-svg') {
+    closeDonationPanel();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 主流程
+// ═══════════════════════════════════════════════════════════════
+async function main() {
+  initProjection();
+
+const svg = document.getElementById('map-svg');
+const W0 = window.innerWidth, H0 = window.innerHeight;
+svg.setAttribute('width', W0);
+svg.setAttribute('height', H0);
+const fo = document.getElementById('fo-canvas');
+fo.setAttribute('width', W0);
+fo.setAttribute('height', H0);
+
+  // 1. 加载 GeoJSON
+  document.getElementById('load-msg').textContent = '正在加载省份轮廓…';
+  let geoData;
+  try {
+    const resp = await fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json');
+    geoData = await resp.json();
+  } catch(e) {
+    document.getElementById('load-msg').textContent = '地图数据加载失败，请检查网络连接';
+    return;
+  }
+
+  // 2. 绘制省份
+  drawProvinces(geoData);
+
+  // 3. 获取县级操场数据
+  document.getElementById('load-msg').textContent = '正在加载操场数据…';
+  try {
+    const resp = await fetch('http://capapi.vip.sankuai.com/smart/view/charity/r/tCharityService_statisticPlaygroundData?acType=COUNTY');
+    const json = await resp.json();
+    countyData = json.data || [];
+  } catch(e) {
+    console.warn('县级数据获取失败，使用省级数据', e);
+    countyData = PROVINCE_DATA;
+  }
+
+// 4. 随机选 20 个关联操场
+shuffle(countyData).slice(0, 20).forEach(p => connectedSerials.add(p.serialNo));
+
+// 4.1 统计我的全部爱心订单数（遍历所有关联操场，累加 myOrders）
+let totalMyOrders = 0;
+countyData.filter(p => connectedSerials.has(p.serialNo)).forEach(p => {
+  const { bizList } = genDonationData(p.serialNo, true);
+  bizList.forEach(biz => { totalMyOrders += biz.myOrders; });
+});
+document.getElementById('stat-my-orders').innerHTML = `${totalMyOrders.toLocaleString()} <span class="stat-unit">笔</span>`;
+
+// 5. 绘制点位
+drawDots();
+
+  // 6. 绘制省级标签
+  drawLabels(geoData);
+
+  // 7. 绘制用户爱心
+  const [ux, uy] = drawUser();
+
+  // 8. 初始化 Canvas 动画连线
+  initCanvas(ux, uy);
+
+  // 9. 隐藏加载
+  setTimeout(() => document.getElementById('loading').classList.add('hide'), 400);
+}
+
+  // 响应式
+window.addEventListener('resize', () => {
+  if (animRAF) { cancelAnimationFrame(animRAF); animRAF = null; }
+  location.reload();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 缩放 & 平移交互（wheel + 拖拽）
+// ═══════════════════════════════════════════════════════════════
+function initZoomPan() {
+  const svg = document.getElementById('map-svg');
+  const panel = document.getElementById('donation-panel');
+
+  // ── Wheel 缩放 ──
+  svg.addEventListener('wheel', e => {
+    // 面板打开时不缩放
+    if (panel.classList.contains('open')) return;
+    e.preventDefault();
+
+    const rect = svg.getBoundingClientRect();
+    const mx = e.clientX - rect.left;  // 鼠标在SVG中的位置
+    const my = e.clientY - rect.top;
+
+    const delta = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+    const newK = Math.min(MAX_K, Math.max(MIN_K, zoomK * delta));
+
+    // 以鼠标为中心缩放：保持鼠标指向的地图点不动
+    zoomX = mx - (mx - zoomX) * (newK / zoomK);
+    zoomY = my - (my - zoomY) * (newK / zoomK);
+    zoomK = newK;
+
+    // 限制平移范围，防止地图跑出屏幕
+    clampPan();
+    applyZoom();
+    scheduleRedrawDots();
+  }, { passive: false });
+
+  // ── 拖拽平移 ──
+  let dragging = false, dragStartX = 0, dragStartY = 0, dragZX = 0, dragZY = 0;
+
+  svg.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (e.target.closest('.pg-dot, .pg-star, .province, #g-user')) return;
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragZX = zoomX;
+    dragZY = zoomY;
+    svg.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    zoomX = dragZX + (e.clientX - dragStartX);
+    zoomY = dragZY + (e.clientY - dragStartY);
+    clampPan();
+    applyZoom();
+    // 拖拽时不重绘点位（太频繁），松手后再重绘
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    document.getElementById('map-svg').style.cursor = '';
+    scheduleRedrawDots();
+  });
+
+  // ── 触摸支持（移动端双指缩放 + 单指平移）──
+  let lastTouchDist = 0, lastTouchMidX = 0, lastTouchMidY = 0;
+  let touchDragging = false, touchStartX = 0, touchStartY = 0, touchZX = 0, touchZY = 0;
+
+  svg.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0], t1 = e.touches[1];
+      lastTouchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      lastTouchMidX = (t0.clientX + t1.clientX) / 2;
+      lastTouchMidY = (t0.clientY + t1.clientY) / 2;
+    } else if (e.touches.length === 1) {
+      touchDragging = true;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchZX = zoomX; touchZY = zoomY;
+    }
+  }, { passive: true });
+
+  svg.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const midX = (t0.clientX + t1.clientX) / 2;
+      const midY = (t0.clientY + t1.clientY) / 2;
+      const delta = dist / lastTouchDist;
+      const newK = Math.min(MAX_K, Math.max(MIN_K, zoomK * delta));
+      zoomX = midX - (midX - zoomX) * (newK / zoomK);
+      zoomY = midY - (midY - zoomY) * (newK / zoomK);
+      zoomK = newK;
+      lastTouchDist = dist;
+      clampPan();
+      applyZoom();
+    } else if (e.touches.length === 1 && touchDragging) {
+      zoomX = touchZX + (e.touches[0].clientX - touchStartX);
+      zoomY = touchZY + (e.touches[0].clientY - touchStartY);
+      clampPan();
+      applyZoom();
+    }
+  }, { passive: false });
+
+  svg.addEventListener('touchend', () => {
+    touchDragging = false;
+    scheduleRedrawDots();
+  });
+}
+
+// 限制平移范围（防止地图完全移出屏幕）
+function clampPan() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const margin = 100;
+  const maxX = margin;
+  const minX = W - W * zoomK - margin;
+  const maxY = margin;
+  const minY = H - H * zoomK - margin;
+  zoomX = Math.min(maxX, Math.max(minX, zoomX));
+  zoomY = Math.min(maxY, Math.max(minY, zoomY));
+}
+
+main().then(() => initZoomPan());
+</script>
+</body>
+</html>
