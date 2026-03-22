@@ -663,17 +663,16 @@ function drawDots() {
   g.innerHTML = '';
   const W = window.innerWidth, H = window.innerHeight;
 
-  // 根据缩放级别决定显示数量和点大小
-  // zoomK=1 → 800点/r=2.8, zoomK=2 → 2000点/r=2.2, zoomK=3+ → 全量/r=1.8
-  let maxDots, dotR;
+  // 根据缩放级别决定点大小（全量显示，不限制数量）
+  let maxDots = Infinity, dotR;
   if (zoomK < 1.5) {
-    maxDots = 800; dotR = 2.8;
+    dotR = 2.8;
   } else if (zoomK < 2.5) {
-    maxDots = 2000; dotR = 2.2;
+    dotR = 2.2;
   } else if (zoomK < 4) {
-    maxDots = 4000; dotR = 1.8;
+    dotR = 1.8;
   } else {
-    maxDots = Infinity; dotR = 1.5;
+    dotR = 1.5;
   }
 
   // 当前视口在原始坐标系中的范围（考虑缩放平移）
