@@ -675,22 +675,9 @@ function drawDots() {
     dotR = 1.5;
   }
 
-  // 当前视口在原始坐标系中的范围（考虑缩放平移）
-  const vx0 = -zoomX / zoomK - 40 / zoomK;
-  const vy0 = -zoomY / zoomK - 40 / zoomK;
-  const vx1 = vx0 + W / zoomK + 80 / zoomK;
-  const vy1 = vy0 + H / zoomK + 80 / zoomK;
-
   const nonConn = countyData.filter(p => !connectedSerials.has(p.serialNo));
-  // 先过滤视口内的点，再按数量限制采样
-  const inView = nonConn.filter(p => {
-    const lng = +p.longitude, lat = +p.latitude;
-    if (!lng || !lat) return false;
-    const [x, y] = proj.project(lng, lat);
-    return x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1;
-  });
-  // 视口内点数超过上限时随机采样，否则全显
-  const sample = inView.length > maxDots ? shuffle(inView).slice(0, maxDots) : inView;
+  // 全量显示所有有效坐标的点
+  const sample = nonConn.filter(p => +p.longitude && +p.latitude);
   const connArr = countyData.filter(p => connectedSerials.has(p.serialNo));
 
   // 蓝色点（用 DocumentFragment 批量插入提升性能）
