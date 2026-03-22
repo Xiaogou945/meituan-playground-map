@@ -366,6 +366,9 @@ function initProjection() {
   const [, yNorth] = proj.project(105, LAT_N);
   const [, ySouth] = proj.project(105, LAT_S);
   mapPixelBounds = { x0: xWest, y0: yNorth, x1: xEast, y1: ySouth };
+
+  // 重置缩放平移状态，确保每次初始化都从正确位置开始
+  zoomK = 1; zoomX = 0; zoomY = 0;
 }
 
 // ═══════════════════════════════════════════════════════════════
